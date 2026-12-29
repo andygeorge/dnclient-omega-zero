@@ -1,0 +1,39 @@
+#!/bin/sh
+# Notes each URL in /fake/curl.log. /fake/no-api: the API does not answer. /fake/no-https: only
+# plain HTTP does; with text in it, HTTPS does too once the clock was set. /fake/no-download. /fake/bad-download: the next file is damaged.
+# /fake/clock-off: seconds the server is ahead of this clock.
+out=
+headers=
+while [ $# -gt 0 ]; do
+	case "$1" in
+	-o) out="$2"; shift ;;
+	-D) headers=1; shift ;;
+	-m | --proto | --connect-timeout | --speed-limit | --speed-time) shift ;;
+	-*) ;;
+	*) url="$1" ;;
+	esac
+	shift
+done
+echo "$url" >> /fake/curl.log
+case "$url" in
+https://dl.defined.net/*)
+	[ ! -e /fake/no-download ] || exit 28
+	if [ -e /fake/bad-download ]; then
+		rm /fake/bad-download
+		echo damaged > "$out"
+	else
+		cp /fake/dnclient "$out"
+	fi
+	exit
+	;;
+https://*)
+	[ ! -e /fake/no-https ] ||
+		{ [ -s /fake/no-https ] && [ -e /fake/date.log ]; } || exit 60
+	;;
+esac
+[ ! -e /fake/no-api ] || exit 7
+[ -z "$headers" ] || {
+	at=$(($(/bin/date +%s) + $(cat /fake/clock-off 2>/dev/null || echo 0)))
+	printf 'HTTP/1.1 200 OK\r\nDate: %s\r\n\r\n' \
+		"$(/bin/date -u -d "@$at" '+%a, %d %b %Y %H:%M:%S GMT')"
+}

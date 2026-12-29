@@ -1,0 +1,69 @@
+#!/usr/bin/python3
+"""Acts as dnclient does where boot.sh can see it: a socket, state files and a real TUN device.
+/fake/no-tunnel: runs with no tunnel. /fake/no-socket: exits at once. The code "bad" fails.
+The code "lost" is accepted, but no state is written. "half" writes one file of the two. "slow"
+gives an error after three seconds, and writes the state ten seconds later."""
+import fcntl, os, socket, struct, sys, time
+
+SOCKET = "/var/run/defined/dnclient.sock"
+tun = None
+
+
+def up():
+    global tun
+    if tun or os.path.exists("/fake/no-tunnel"):
+        return
+    tun = os.open("/dev/net/tun", os.O_RDWR)
+    fcntl.ioctl(tun, 0x400454CA, struct.pack("16sH22x", b"nebula1", 0x1001))
+    os.system("ip addr add 100.100.0.7/24 dev nebula1; ip link set nebula1 up")
+
+
+def note(text):
+    with open("/fake/dnclient.log", "a") as f:
+        f.write(text + "\n")
+
+
+if sys.argv[1] == "-version":
+    print("Version: fake")
+elif sys.argv[1] == "run":
+    state = sys.argv[sys.argv.index("-config") + 1]
+    note("run")
+    if os.path.exists("/fake/no-socket"):
+        sys.exit("cannot listen")
+    os.makedirs(os.path.dirname(SOCKET), exist_ok=True)
+    s = socket.socket(socket.AF_UNIX)
+    s.bind(SOCKET)
+    s.listen()
+    if os.path.exists(state + "/dnclient.yml"):
+        up()
+    while True:
+        c, _ = s.accept()
+        code = c.recv(999).decode()
+        if code == "bad":
+            c.send(b"invalid enrollment code")
+            continue
+        if code == "slow":
+            time.sleep(3)
+            c.send(b"timed out")
+            time.sleep(10)
+        else:
+            c.send(b"ok")
+        c.close()
+        if code == "lost":
+            continue
+        time.sleep(2)
+        for name in ["dnclient.yml", "config.yml"][: 1 if code == "half" else 2]:
+            with open(f"{state}/{name}", "w") as f:
+                f.write(code)
+        up()
+elif sys.argv[1:] == ["enroll", "-code-stdin"]:
+    code = sys.stdin.read()
+    note("enroll [" + code + "]")
+    c = socket.socket(socket.AF_UNIX)
+    c.connect(SOCKET)
+    c.send(code.encode())
+    reply = c.recv(999).decode()
+    if reply != "ok":
+        sys.exit("Error: " + reply)
+else:
+    sys.exit(2)

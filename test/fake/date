@@ -1,0 +1,6 @@
+#!/bin/sh
+# A container may not set the clock, so this notes the try.
+case " $* " in
+*' -s '*) echo "$*" >> /fake/date.log ;;
+*) exec /bin/date "$@" ;;
+esac
