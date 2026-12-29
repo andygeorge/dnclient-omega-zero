@@ -1,6 +1,6 @@
 # dnclient-omega-zero
 
-Put your Anbernic H700 handheld on a [Managed Nebula](https://www.defined.net/) network. No SSH, no cross-compile: copy two files to the SD card and boot.
+Put your Anbernic H700 handheld on a [Managed Nebula](https://www.defined.net/) network. No cross-compile: put two files on the SD card, with a computer or over SSH, and boot.
 
 For handhelds that run [BaseOS](https://github.com/pvaibhav/BaseOS) with [andygeorge/omega-zero](https://github.com/andygeorge/omega-zero) 1.3.0-rc.3 or later. Upstream omega-zero has no boot script, so this does nothing there.
 
@@ -8,11 +8,33 @@ For handhelds that run [BaseOS](https://github.com/pvaibhav/BaseOS) with [andyge
 
 ## Enroll
 
-1. In the [Defined Networking admin panel](https://admin.defined.net), add a host (Linux) and copy its enrollment code. The code works one time and expires.
-2. Turn the handheld off and put its card in your computer.
-3. Copy `boot.sh` from the newest [release](https://github.com/andygeorge/dnclient-omega-zero/releases) to `Config/boot.sh` on the card.
-4. Make `Config/dnclient-code.txt` with the enrollment code as its only line.
-5. Put the card back and boot. The handheld must be on Wi-Fi (START, Network).
+In the [Defined Networking admin panel](https://admin.defined.net), add a host (Linux) and copy its enrollment code. The code works one time and expires. Download `boot.sh` from the newest [release](https://github.com/andygeorge/dnclient-omega-zero/releases). Then put the two files on the card, in one of two ways.
+
+### With the card in your computer
+
+1. Turn the handheld off and put its card in your computer.
+2. Copy `boot.sh` to `Config/boot.sh` on the card.
+3. Make `Config/dnclient-code.txt` with the enrollment code as its only line.
+4. Put the card back and boot. The handheld must be on Wi-Fi (START, Network).
+
+### Over SSH
+
+The card stays in the handheld, which must be on Wi-Fi with SSH set to ON (START, Network). Y on SSH's row shows the host name, the address and root's password: six random digits that omega-zero made at its first start, unless `baseos.conf` sets one.
+
+1. On your computer, in the directory that has `boot.sh`:
+
+   ```sh
+   H=root@<host name or address>
+   ssh "$H" 'cat > /mnt/sdcard/Config/boot.sh' < boot.sh
+   ssh "$H" 'echo <enrollment code> > /mnt/sdcard/Config/dnclient-code.txt; sync'
+   ```
+
+   Each command asks for the password.
+2. Turn the handheld off, then on. omega-zero runs `boot.sh` only at boot. Do not use `reboot` over SSH: the Wi-Fi driver of some handhelds can hang the shutdown.
+
+To read the result later: `ssh "$H" 'cat /mnt/sdcard/Config/dnclient-status.txt /run/omega-boot/log'`.
+
+### Result
 
 About a minute later the host shows as online in the admin panel. `Config/dnclient-status.txt` on the card says what happened, for when it does not.
 
@@ -36,7 +58,7 @@ Put your SSH public keys in `Config/authorized_keys`, one a line. omega-zero giv
 ssh root@<the host's Nebula IP or name>
 ```
 
-Your network's firewall rules must let port 22 in to the handheld's role.
+Your network's firewall rules must let port 22 in to the handheld's role. A key does not turn the password off: each host those rules let in can also try root's six digits.
 
 ## Enroll again, or remove
 
